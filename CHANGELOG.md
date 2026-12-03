@@ -2,6 +2,7 @@
 * **Removed**
 * **Bug Fix**
 * **Enhancement**
+   * CHANGED: Back `EdgeStatus` tile arrays only where a search writes, cutting CostMatrix memory by about two thirds [#XXXX](https://github.com/valhalla/valhalla/pull/XXXX)
 
 ## Release Date: 2026-11-16 Valhalla 3.9.3
 * **Removed**

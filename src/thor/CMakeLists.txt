@@ -5,6 +5,7 @@ set(sources
   bidirectional_astar.cc
   costmatrix.cc
   dijkstras.cc
+  edgestatus.cc
   matrix_action.cc
   multimodal_astar.cc
   multimodal_transit.cc
