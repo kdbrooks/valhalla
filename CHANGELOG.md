@@ -6,6 +6,7 @@
    * FIXED: Round elevation instead of truncating - [#6543](https://github.com/valhalla/valhalla/pull/6543)
 * **Enhancement**
    * ADDED: Support more `bridge` tag values [#6544](https://github.com/valhalla/valhalla/pull/6544)
+   * CHANGED: Back `EdgeStatus` tile arrays only where a search writes, cutting CostMatrix memory by about two thirds [#XXXX](https://github.com/valhalla/valhalla/pull/XXXX)
 
 ## Release Date: 2026-11-16 Valhalla 3.9.3
 * **Removed**
