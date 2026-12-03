@@ -1,0 +1,115 @@
+name: lucho-wheels
+
+# Builds the Linux pyvalhalla wheels Lucho runs, from this branch (an upstream
+# release plus our fixes), and publishes them as a GitHub release that Lucho's
+# uv.lock installs by URL and hash.
+
+on:
+  push:
+    branches:
+      - "lucho/**"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: lucho-wheels-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  sdist:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      # The upstream release this branch starts from, plus .postN for the N
+      # commits on top of it. Not a local version (3.9.3+lucho.2): GitHub
+      # renames release assets with a "+" in them, and the wheel's filename
+      # would no longer match its version.
+      - name: Version
+        id: version
+        run: |
+          described=$(git describe --tags --match '[0-9]*.[0-9]*.[0-9]*' HEAD)
+          echo "version=${described%%-*}.post$(echo "$described" | cut -d- -f2)" >> "$GITHUB_OUTPUT"
+
+      - name: Build sdist
+        env:
+          SETUPTOOLS_SCM_PRETEND_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          python3 -m pip install build
+          python3 -m build --sdist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sdist
+          path: dist/*.tar.gz
+
+  linux:
+    needs: sdist
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: sdist
+          path: dist
+
+      - name: Locate sdist
+        id: sdist
+        run: echo "path=$(ls dist/*.tar.gz)" >> "$GITHUB_OUTPUT"
+
+      - uses: pypa/cibuildwheel@v2.23.3
+        with:
+          package-dir: ${{ steps.sdist.outputs.path }}
+        env:
+          CIBW_BUILD: cp312-*
+          CIBW_ENVIRONMENT: >
+            LD_LIBRARY_PATH="/usr/local/lib:/usr/local/lib64"
+            SETUPTOOLS_SCM_PRETEND_VERSION="${{ needs.sdist.outputs.version }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheels-linux-${{ matrix.arch }}
+          path: wheelhouse/*.whl
+
+  release:
+    needs: [sdist, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Check every wheel carries the version
+        run: |
+          ls -l dist
+          for arch in x86_64 aarch64; do
+            ls "dist/pyvalhalla-${{ needs.sdist.outputs.version }}-cp312-abi3-manylinux_2_28_${arch}.whl"
+          done
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "pyvalhalla-${{ needs.sdist.outputs.version }}" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "pyvalhalla ${{ needs.sdist.outputs.version }}" \
+            --notes "Valhalla ${GITHUB_REF_NAME#lucho/} with the EdgeStatus memory fix, built from ${GITHUB_SHA}. Linux wheels for Lucho; not on PyPI."
