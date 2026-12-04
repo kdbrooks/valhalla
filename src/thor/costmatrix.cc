@@ -438,6 +438,8 @@ void CostMatrix::Initialize(
     for (uint32_t i = 0; i < count; i++) {
       auto& loc_status = locs_status_[is_fwd].emplace_back(kMaxThreshold);
       loc_status.unfound_connections.reserve(other_count);
+      // many searches are alive at once, mapped they only take the pages they write
+      edgestatus_[is_fwd][i] = EdgeStatus(true);
     }
 
     for (uint32_t i = 0; i < count; i++) {
