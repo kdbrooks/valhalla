@@ -69,23 +69,21 @@ thor_worker_t::thor_worker_t(const boost::property_tree::ptree& config,
                           : std::make_shared<baldr::GraphReader>(config.get_child("mjolnir"))),
       matcher_factory(config, reader), controller{},
       allow_hierarchy_limits_modifications(
-          config.get<bool>("service_limits.hierarchy_limits.allow_modification", false)),
-      min_linear_cost_factor(config.get<double>("service_limits.min_linear_cost_factor", 1.0)),
-      max_linear_cost_edges(config.get<uint64_t>("service_limits.max_linear_cost_edges", 50000)) {
+          config.get<bool>("service_limits.hierarchy_limits.allow_modification", false)) {
 
   // Select the matrix algorithm based on the conf file (defaults to
   // select_optimal if not present)
   auto conf_algorithm = config.get<std::string>("thor.source_to_target_algorithm", "select_optimal");
   for (const auto& kv : config.get_child("service_limits")) {
     if (kv.first == "max_exclude_locations" || kv.first == "max_reachability" ||
-        kv.first == "max_radius" || kv.first == "max_timedep_distance" ||
-        kv.first == "max_timedep_distance_matrix" || kv.first == "max_alternates" ||
-        kv.first == "max_exclude_polygons_length" || kv.first == "max_exclude_polygons_vertices" ||
-        kv.first == "skadi" || kv.first == "trace" || kv.first == "isochrone" ||
-        kv.first == "centroid" || kv.first == "status" ||
-        kv.first == "max_distance_disable_hierarchy_culling" || kv.first == "allow_hard_exclusions" ||
-        kv.first == "hierarchy_limits" || kv.first == "min_linear_cost_factor" ||
-        kv.first == "max_linear_cost_edges") {
+        kv.first == "max_radius" || kv.first == "max_street_radius" ||
+        kv.first == "max_timedep_distance" || kv.first == "max_timedep_distance_matrix" ||
+        kv.first == "max_alternates" || kv.first == "max_exclude_polygons_length" ||
+        kv.first == "max_exclude_polygons_vertices" || kv.first == "skadi" || kv.first == "trace" ||
+        kv.first == "isochrone" || kv.first == "centroid" || kv.first == "status" ||
+        kv.first == "tile" || kv.first == "max_distance_disable_hierarchy_culling" ||
+        kv.first == "allow_hard_exclusions" || kv.first == "hierarchy_limits" ||
+        kv.first == "min_linear_cost_factor" || kv.first == "max_linear_cost_edges") {
       continue;
     }
 
@@ -366,6 +364,7 @@ void thor_worker_t::cleanup() {
   if (reader->OverCommitted()) {
     reader->Trim();
   }
+  reader->ClearRetryableFailures();
 }
 
 void thor_worker_t::set_interrupt(const std::function<void()>* interrupt_function) {
