@@ -67,7 +67,7 @@ public:
   EdgeStatus& operator=(EdgeStatus&&) = default;
 
   /**
-   * Destructor. Release any allocated EdgeStatusInfo arrays.
+   * Destructor. Delete any allocated EdgeStatusInfo arrays.
    */
   ~EdgeStatus() {
     clear();
@@ -77,9 +77,9 @@ public:
    * Clear the EdgeStatusInfo arrays and the edge status map.
    */
   void clear() {
-    // Release any allocated arrays for tiles within the map.
+    // Delete any allocated arrays for tiles within the map.
     for (auto& iter : edgestatus_) {
-      Release(iter.second);
+      delete[] iter.second;
     }
     edgestatus_.clear();
   }
@@ -101,13 +101,13 @@ public:
     assert(path_id <= baldr::kMaxMultiPathId);
     auto p = edgestatus_.find(edgeid.tile_value() | SHIFT_path_id(path_id));
     if (p != edgestatus_.end()) {
-      p->second.statuses[edgeid.id()] = {set, index};
+      p->second[edgeid.id()] = {set, index};
     } else {
       // Tile is not in the map. Add an array of EdgeStatusInfo, sized to
       // the number of directed edges in the specified tile.
       auto inserted = edgestatus_.emplace(edgeid.tile_value() | SHIFT_path_id(path_id),
-                                          Allocate(tile->header()->directededgecount()));
-      inserted.first->second.statuses[edgeid.id()] = {set, index};
+                                          new EdgeStatusInfo[tile->header()->directededgecount()]);
+      inserted.first->second[edgeid.id()] = {set, index};
     }
   }
 
@@ -123,7 +123,7 @@ public:
     assert(path_id <= baldr::kMaxMultiPathId);
     const auto p = edgestatus_.find(edgeid.tile_value() | SHIFT_path_id(path_id));
     if (p != edgestatus_.end()) {
-      p->second.statuses[edgeid.id()].set_ = static_cast<uint32_t>(set);
+      p->second[edgeid.id()].set_ = static_cast<uint32_t>(set);
     } else {
       throw std::runtime_error("EdgeStatus Update on edge not previously set");
     }
@@ -139,7 +139,7 @@ public:
   EdgeStatusInfo Get(const baldr::GraphId& edgeid, const uint8_t path_id = 0) const {
     assert(path_id <= baldr::kMaxMultiPathId);
     const auto p = edgestatus_.find(edgeid.tile_value() | SHIFT_path_id(path_id));
-    return (p == edgestatus_.end()) ? EdgeStatusInfo() : p->second.statuses[edgeid.id()];
+    return (p == edgestatus_.end()) ? EdgeStatusInfo() : p->second[edgeid.id()];
   }
 
   /**
@@ -157,34 +157,21 @@ public:
     assert(path_id <= baldr::kMaxMultiPathId);
     const auto p = edgestatus_.find(edgeid.tile_value() | SHIFT_path_id(path_id));
     if (p != edgestatus_.end()) {
-      return &p->second.statuses[edgeid.id()];
+      return &p->second[edgeid.id()];
     } else {
       // Tile is not in the map. Add an array of EdgeStatusInfo, sized to
       // the number of directed edges in the specified tile.
       auto inserted = edgestatus_.emplace(edgeid.tile_value() | SHIFT_path_id(path_id),
-                                          Allocate(tile->header()->directededgecount()));
-      return &(inserted.first->second.statuses)[edgeid.id()];
+                                          new EdgeStatusInfo[tile->header()->directededgecount()]);
+      return &(inserted.first->second)[edgeid.id()];
     }
   }
 
 private:
-  // The status of every directed edge in one tile.
-  struct TileStatus {
-    EdgeStatusInfo* statuses;
-    uint32_t count;
-  };
-
-  // Allocates a tile's array, every status unreached. The array is sized to every edge in the
-  // tile, but its memory is only backed once written, so a search pays for the edges it reaches
-  // rather than for the whole tile. A matrix keeps one EdgeStatus per location, so this is what
-  // keeps its memory proportional to the searches rather than to the tiles they touch.
-  static TileStatus Allocate(uint32_t count);
-  static void Release(const TileStatus& tile_status);
-
   // Edge status - keys are the tile Ids (level and tile Id) and the
-  // values are arrays of EdgeStatusInfo (sized based on the directed
-  // edge count within the tile).
-  std::unordered_map<uint32_t, TileStatus> edgestatus_;
+  // values are dynamically allocated arrays of EdgeStatusInfo (sized
+  // based on the directed edge count within the tile).
+  std::unordered_map<uint32_t, EdgeStatusInfo*> edgestatus_;
 };
 
 } // namespace thor
